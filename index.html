@@ -13,11 +13,15 @@
     </script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
     <link rel="stylesheet" href="assets/css/site.css" />
+    <link rel="stylesheet" href="assets/css/sql-bench.css" />
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
     <script defer src="js/core/math.js"></script>
     <script defer src="js/core/sim.js"></script>
     <script defer src="js/core/cpp.js"></script>
+    <script defer src="js/lib/sql-wasm.js"></script>
+    <script defer src="js/data/sql-data.js"></script>
+    <script defer src="js/core/sql-bench.js"></script>
     <script defer src="js/data/toc.js"></script>
     <script defer src="js/data/cpp-types.js"></script>
     <script defer src="js/data/simplified.js"></script>
@@ -25,18 +29,30 @@
   </head>
   <body>
     <header class="topbar">
-      <button id="nav-toggle" class="icon-btn nav-toggle" type="button" aria-label="Toggle contents">☰</button>
+      <button id="nav-toggle" class="icon-btn nav-toggle" type="button" aria-label="Toggle navigation" title="Toggle sidebar (Ctrl+B)">☰</button>
       <a class="brand" href="#/">
         <span class="brand-mark">∇</span>
         <span><b>Learn 3D Math</b><small>for game programming</small></span>
       </a>
       <span class="spacer"></span>
-      <a class="topbar-link" href="#/cpp-types">C++ types</a>
       <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme">☾</button>
     </header>
 
     <div class="shell">
       <aside class="sidebar">
+        <div class="sidebar-top-bar">
+          <div class="sidebar-categories" id="sidebarCategories" role="tablist" aria-label="Content categories">
+            <button type="button" class="cat-pill on" data-cat="books" role="tab" aria-selected="true" title="3D Math & Graphics Books">
+              <span>📚 Books</span>
+              <span class="cat-count" id="catCountBooks">0/168</span>
+            </button>
+            <button type="button" class="cat-pill" data-cat="workbenches" role="tab" aria-selected="false" title="Interactive Workbenches (SQL, etc.)">
+              <span>🧪 Workbenches</span>
+              <span class="cat-count" id="catCountWb">0/70</span>
+            </button>
+          </div>
+          <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Collapse sidebar for full screen reading (Ctrl+B)" aria-label="Collapse sidebar">◀</button>
+        </div>
         <input id="search" class="search" type="search" placeholder="Search topics…" autocomplete="off" />
         <nav id="nav" aria-label="Book contents"></nav>
       </aside>

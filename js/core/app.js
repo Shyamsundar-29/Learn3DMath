@@ -109,32 +109,220 @@
   const openBooks = new Set(store.get("openBooks", [books[0] && books[0].id]));
   const openChapters = new Set(store.get("open", ["ch01"]));
 
+  // Category tabs: "books" | "workbenches"
+  let activeCategory = store.get("activeCategory", "books");
+
+  function setCategory(cat) {
+    if (cat !== "books" && cat !== "workbenches") return;
+    activeCategory = cat;
+    store.set("activeCategory", activeCategory);
+    document.querySelectorAll(".cat-pill").forEach((pill) => {
+      const isSelected = pill.dataset.cat === activeCategory;
+      pill.classList.toggle("on", isSelected);
+      pill.setAttribute("aria-selected", isSelected);
+    });
+    renderSidebar();
+  }
+
+  // Sidebar category switcher clicks
+  const sidebarCategories = document.getElementById("sidebarCategories");
+  if (sidebarCategories) {
+    sidebarCategories.addEventListener("click", (e) => {
+      const pill = e.target.closest(".cat-pill");
+      if (pill && pill.dataset.cat) {
+        setCategory(pill.dataset.cat);
+      }
+    });
+  }
+
+  // Sidebar collapse toggle & Ctrl+B shortcut
+  const shell = document.querySelector(".shell");
+  const navToggle = $("#nav-toggle");
+  const sidebarCollapseBtn = document.getElementById("sidebarCollapseBtn");
+
+  function toggleSidebar(forceCollapse) {
+    if (window.innerWidth > 860) {
+      let isCollapsed;
+      if (forceCollapse === true) {
+        shell.classList.add("sidebar-collapsed");
+        isCollapsed = true;
+      } else if (forceCollapse === false) {
+        shell.classList.remove("sidebar-collapsed");
+        isCollapsed = false;
+      } else {
+        isCollapsed = shell.classList.toggle("sidebar-collapsed");
+      }
+      store.set("sidebarCollapsed", isCollapsed);
+    } else {
+      document.body.classList.toggle("nav-open");
+    }
+  }
+
+  // Restore collapsed state on wide screens
+  if (window.innerWidth > 860 && store.get("sidebarCollapsed", false)) {
+    if (shell) shell.classList.add("sidebar-collapsed");
+  }
+
+  if (navToggle) navToggle.addEventListener("click", () => toggleSidebar());
+  if (sidebarCollapseBtn) sidebarCollapseBtn.addEventListener("click", () => toggleSidebar(true));
+  $("#scrim").addEventListener("click", () => document.body.classList.remove("nav-open"));
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")) {
+      e.preventDefault();
+      toggleSidebar();
+    }
+  });
+
+  L3D.renderSidebar = renderSidebar;
+
   function renderSidebar() {
-    const q = search.value.trim().toLowerCase();
-    const current = route.page === "topic" ? route.id : null;
-    nav.innerHTML = books.map((book) => {
-      const matchingChapters = book.chapters.map((ch) => ({ ...ch, list: ch.sections.filter((s) =>
-        !q || `${s.id} ${s.title} ${ch.title} ${book.title} ${s.subs.map((x) => x[1]).join(" ")}`.toLowerCase().includes(q)) }))
-        .filter((ch) => ch.list.length);
+    const q = (search && search.value ? search.value : "").trim().toLowerCase();
+    const current = route.page === "topic" ? route.id : (route.page === "sql" ? route.id : null);
+
+    // Compute progress counts for both categories
+    const booksTotal = books.reduce((sum, b) => sum + b.chapters.reduce((s2, ch) => s2 + ch.sections.length, 0), 0);
+    const booksDone = books.reduce((sum, b) => sum + b.chapters.reduce((s2, ch) => s2 + ch.sections.filter((s) => done.has(s.id)).length, 0), 0);
+
+    const sqlData = L3D.sqlData;
+    const sqlDoneSet = (L3D.sqlBench && L3D.sqlBench.done) || new Set();
+    const allSqlTopics = (sqlData && sqlData.flat) || [];
+    const sqlDoneCount = allSqlTopics.filter((t) => sqlDoneSet.has(t.id)).length;
+    const sqlTotalCount = allSqlTopics.length || 70;
+
+    // Update pill counters
+    const elBooksCount = document.getElementById("catCountBooks");
+    if (elBooksCount) elBooksCount.textContent = `${booksDone}/${booksTotal}`;
+    const elWbCount = document.getElementById("catCountWb");
+    if (elWbCount) elWbCount.textContent = `${sqlDoneCount}/${sqlTotalCount}`;
+
+    // 1. Build Books HTML
+    const matchingBooksHtml = books.map((book) => {
+      const matchingChapters = book.chapters.map((ch) => ({
+        ...ch,
+        list: ch.sections.filter((s) =>
+          !q || `${s.id} ${s.title} ${ch.title} ${book.title} ${s.subs.map((x) => x[1]).join(" ")}`.toLowerCase().includes(q)
+        ),
+      })).filter((ch) => ch.list.length);
+
       if (!matchingChapters.length) return "";
       const bookOpen = q || openBooks.has(book.id) || matchingChapters.some((ch) => ch.sections.some((s) => s.id === current));
-      const bookDone = book.chapters.flatMap((ch) => ch.sections).filter((s) => done.has(s.id)).length;
-      const bookTotal = book.chapters.flatMap((ch) => ch.sections).length;
+      const bDone = book.chapters.flatMap((ch) => ch.sections).filter((s) => done.has(s.id)).length;
+      const bTotal = book.chapters.flatMap((ch) => ch.sections).length;
+
       return `<section class="nav-book${bookOpen ? " open" : ""}" data-book="${book.id}">
         <button class="nav-book-head" type="button" aria-expanded="${!!bookOpen}">
           <span class="nav-book-icon">▾</span><span class="nav-book-title">${book.shortTitle || book.title}</span>
-          <span class="nav-book-count">${bookDone}/${bookTotal}</span>
+          <span class="nav-book-count">${bDone}/${bTotal}</span>
         </button>
         <div class="nav-book-chapters">${matchingChapters.map((ch) => {
           const isOpen = q || openChapters.has(ch.id) || ch.sections.some((s) => s.id === current);
           const count = ch.sections.filter((s) => done.has(s.id)).length;
           return `<div class="nav-chapter${isOpen ? " open" : ""}" data-ch="${ch.id}">
-            <button class="nav-ch-head" type="button" aria-expanded="${!!isOpen}"><span class="nav-ch-num">${ch.number}</span><span class="nav-ch-title">${ch.title}</span><span class="nav-ch-count${count === ch.sections.length ? " full" : ""}">${count}/${ch.sections.length}</span></button>
-            <div class="nav-sections">${ch.list.map((s) => `<a class="nav-sec${s.id === current ? " active" : ""}${done.has(s.id) ? " done" : ""}" href="#/${s.id}"><span class="nav-sec-num">${s.id}</span><span>${s.title}</span></a>${s.id === current && s.subs.length ? `<div class="nav-subs">${s.subs.map(([sid, st]) => `<a href="#/${s.id}/learn/${sid}" class="nav-sub">${sid} ${st}</a>`).join("")}</div>` : ""}`).join("")}</div>
+            <button class="nav-ch-head" type="button" aria-expanded="${!!isOpen}">
+              <span class="nav-ch-num">${ch.number}</span>
+              <span class="nav-ch-title">${ch.title}</span>
+              <span class="nav-ch-count${count === ch.sections.length ? " full" : ""}">${count}/${ch.sections.length}</span>
+            </button>
+            <div class="nav-sections">${ch.list.map((s) => `
+              <a class="nav-sec${s.id === current ? " active" : ""}${done.has(s.id) ? " done" : ""}" href="#/${s.id}">
+                <span class="nav-sec-num">${s.id}</span><span>${s.title}</span>
+              </a>
+              ${s.id === current && s.subs.length ? `<div class="nav-subs">${s.subs.map(([sid, st]) => `<a href="#/${s.id}/learn/${sid}" class="nav-sub">${sid} ${st}</a>`).join("")}</div>` : ""}
+            `).join("")}</div>
           </div>`;
         }).join("")}</div>
       </section>`;
-    }).join("") || `<p class="nav-empty">No topics match “${search.value}”.</p>`;
+    }).join("");
+
+    // 2. Build Workbenches HTML
+    let matchingWorkbenchHtml = "";
+    if (sqlData && sqlData.tracks) {
+      const matchingTracks = sqlData.tracks.map((track) => {
+        const matchingParts = track.parts.map((p) => ({
+          ...p,
+          list: p.topics.filter((t) => !q || `${t.id} ${t.title} ${p.name} ${track.name} ${t.plain || ""}`.toLowerCase().includes(q)),
+        })).filter((p) => p.list.length);
+        return { ...track, matchingParts };
+      }).filter((t) => t.matchingParts.length);
+
+      if (matchingTracks.length) {
+        const isSqlOpen = q || openBooks.has("sql-bench") || allSqlTopics.some((t) => t.id === current);
+        matchingWorkbenchHtml = `<section class="nav-book${isSqlOpen ? " open" : ""}" data-book="sql-bench">
+          <button class="nav-book-head" type="button" aria-expanded="${!!isSqlOpen}">
+            <span class="nav-book-icon">▾</span><span class="nav-book-title">SQL Study Bench</span>
+            <span class="nav-book-count">${sqlDoneCount}/${sqlTotalCount}</span>
+          </button>
+          <div class="nav-book-chapters">${matchingTracks.map((tr) => {
+            const trOpen = q || openChapters.has(tr.id) || tr.matchingParts.some((p) => p.list.some((t) => t.id === current));
+            const trTotal = tr.parts.flatMap((p) => p.topics).length;
+            const trDone = tr.parts.flatMap((p) => p.topics).filter((t) => sqlDoneSet.has(t.id)).length;
+            const badgeLetter = tr.id === "zero" ? "0" : tr.id === "depth" ? "D" : "W";
+            return `<div class="nav-chapter${trOpen ? " open" : ""}" data-ch="${tr.id}">
+              <button class="nav-ch-head" type="button" aria-expanded="${!!trOpen}">
+                <span class="nav-ch-num">${badgeLetter}</span>
+                <span class="nav-ch-title">${tr.name}</span>
+                <span class="nav-ch-count${trDone === trTotal ? " full" : ""}">${trDone}/${trTotal}</span>
+              </button>
+              <div class="nav-sections">${tr.matchingParts.map((p) => `
+                <div class="nav-part-header" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--muted);margin:8px 8px 3px;font-weight:700;">${p.name}</div>
+                ${p.list.map((t, idx) => `
+                  <a class="nav-sec${t.id === current ? " active" : ""}${sqlDoneSet.has(t.id) ? " done" : ""}" href="#/sql/${t.id}">
+                    <span class="nav-sec-num">${idx + 1}</span>
+                    <span>${t.title}</span>
+                  </a>
+                `).join("")}
+              `).join("")}</div>
+            </div>`;
+          }).join("")}</div>
+        </section>`;
+      }
+    }
+
+    const upcomingHtml = !q ? `
+      <div style="margin: 18px 4px 10px; padding: 12px; border: 1px dashed var(--line); border-radius: 9px; background: var(--panel-2); opacity: 0.85;">
+        <div style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 6px;">Next Workbench Additions</div>
+        <div style="font-size: 12.5px; font-weight: 600; color: var(--ink); margin-bottom: 2px;">💻 Programming Languages</div>
+        <div style="font-size: 11px; color: var(--muted); margin-bottom: 8px;">Interactive sandboxes for C++, C#, Python</div>
+        <div style="font-size: 12.5px; font-weight: 600; color: var(--ink); margin-bottom: 2px;">🌲 Data Structures & Algo</div>
+        <div style="font-size: 11px; color: var(--muted);">Visual playground for trees, graphs, sorting</div>
+      </div>
+    ` : "";
+
+    // 3. Render strictly by activeCategory (TABS SIDE BY SIDE, NOT STACKED!)
+    if (activeCategory === "books") {
+      if (matchingBooksHtml) {
+        nav.innerHTML = matchingBooksHtml;
+      } else if (q && matchingWorkbenchHtml) {
+        nav.innerHTML = `
+          <div style="padding: 16px 10px; text-align: center;">
+            <p class="nav-empty" style="margin-bottom: 10px;">No books match “${search.value}”.</p>
+            <button type="button" class="btn btn-sm" id="btnSwitchTab" style="width: 100%; justify-content: center;">
+              Found in Workbenches →
+            </button>
+          </div>`;
+        const btn = document.getElementById("btnSwitchTab");
+        if (btn) btn.onclick = () => setCategory("workbenches");
+      } else {
+        nav.innerHTML = `<p class="nav-empty">No books match “${search.value}”.</p>`;
+      }
+    } else {
+      if (matchingWorkbenchHtml) {
+        nav.innerHTML = matchingWorkbenchHtml + upcomingHtml;
+      } else if (q && matchingBooksHtml) {
+        nav.innerHTML = `
+          <div style="padding: 16px 10px; text-align: center;">
+            <p class="nav-empty" style="margin-bottom: 10px;">No workbenches match “${search.value}”.</p>
+            <button type="button" class="btn btn-sm" id="btnSwitchTab" style="width: 100%; justify-content: center;">
+              Found in Books →
+            </button>
+          </div>`;
+        const btn = document.getElementById("btnSwitchTab");
+        if (btn) btn.onclick = () => setCategory("books");
+      } else {
+        nav.innerHTML = `<p class="nav-empty">No workbenches match “${search.value}”.</p>` + upcomingHtml;
+      }
+    }
   }
 
   nav.addEventListener("click", (e) => {
@@ -157,14 +345,20 @@
     if (e.target.closest("a")) document.body.classList.remove("nav-open");
   });
   search.addEventListener("input", renderSidebar);
-  $("#nav-toggle").addEventListener("click", () => document.body.classList.toggle("nav-open"));
-  $("#scrim").addEventListener("click", () => document.body.classList.remove("nav-open"));
 
   // ------------------------------------------------------------ routing
   function parseRoute() {
-    const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+    const raw = location.hash.replace(/^#\/?/, "");
+    const parts = raw.split("/").filter(Boolean);
     if (!parts.length) return { page: "home" };
     if (parts[0] === "cpp-types") return { page: "cpp-types" };
+
+    // Check if SQL workbench topic (e.g. #/sql/start, #/sql/select, or #/select, #/wb-dataset)
+    if (parts[0] === "sql" || (L3D.sqlBench && L3D.sqlBench.isSqlTopic(parts[0]))) {
+      const topicId = parts[0] === "sql" ? (parts[1] || "start") : parts[0];
+      return { page: "sql", id: topicId };
+    }
+
     if (!sectionById[parts[0]]) return { page: "home" };
     const tab = ["learn", "simple", "sim", "cpp", "csharp"].includes(parts[1]) ? parts[1] : "learn";
     return { page: "topic", id: parts[0], tab, sub: parts[2] };
@@ -183,20 +377,36 @@
   async function render() {
     const prev = route;
     route = parseRoute();
-    renderSidebar();
+    if (route.page === "sql") {
+      setCategory("workbenches");
+    } else if (route.page === "topic") {
+      setCategory("books");
+    } else {
+      renderSidebar();
+    }
     if (route.page === "topic") {
+      stopSim();
+      main.classList.remove("workbench-mode");
       store.set("last", location.hash);
-      const sameTopic = prev.page === "topic" && prev.id === route.id && main.dataset.topic === route.id;
+      const sameTopic = prev.page === "topic" && prev.id === route.id && (main.dataset ? main.dataset.topic === route.id : false);
       if (sameTopic) {
         showTab(route.tab, route.sub);
         return;
       }
-      stopSim();
       await renderTopic(route.id);
       showTab(route.tab, route.sub);
+    } else if (route.page === "sql") {
+      stopSim();
+      main.classList.add("workbench-mode");
+      if (main.dataset) main.dataset.topic = route.id;
+      store.set("last", location.hash);
+      if (L3D.sqlBench) {
+        L3D.sqlBench.renderTopic(route.id, main);
+      }
     } else {
       stopSim();
-      main.dataset.topic = "";
+      main.classList.remove("workbench-mode");
+      if (main.dataset) main.dataset.topic = "";
       route.page === "cpp-types" ? renderCppTypes() : renderHome();
       document.title = "Learn 3D Math";
       window.scrollTo(0, 0);
@@ -212,34 +422,63 @@
     main.innerHTML = `
       <section class="home">
         <div class="home-hero">
-          <p class="eyebrow">Visual study notes</p>
-          <h1>${L3D.book.title}</h1>
-          <p class="lede">Every section of ${L3D.book.author}'s book as a lesson you can read, a simulation you can play with,
-            and the C++ that turns each formula into game code.</p>
+          <p class="eyebrow">Interactive visual learning</p>
+          <h1>${L3D.book.title} & Tech Workbenches</h1>
+          <p class="lede">Comprehensive interactive study platform: 3D Math, Graphics APIs (OpenGL & Vulkan),
+            plus live interactive sandboxes including SQLite database benchmarking.</p>
           <div class="home-actions">
-            <a class="btn btn-primary" href="${last || "#/1.1"}">${last ? "Continue where you left off" : "Start with Chapter 1"}</a>
-            <a class="btn" href="#/cpp-types">C++ types used in the examples</a>
+            <a class="btn btn-primary" href="${last || "#/1.1"}">${last ? "Continue where you left off" : "Start 3D Math"}</a>
+            <a class="btn" href="#/sql/start">Open SQL Study Bench</a>
+            <a class="btn" href="#/cpp-types">C++ types</a>
           </div>
           <div class="progress-line"><div style="width:${(100 * done.size) / total}%"></div></div>
-          <p class="muted small">${done.size} of ${total} topics marked as learned</p>
+          <p class="muted small">${done.size} of ${total} 3D math topics marked as learned</p>
         </div>
         <div class="how">
           <div><b>📖 Learn</b><span>The idea, the derivation, and the formulas, with practice questions.</span></div>
           <div><b>🎮 Simulate</b><span>Drag, orbit, and tweak sliders to see the math react.</span></div>
-          <div><b>💻 C++ Code</b><span>Each formula next to the C++ that computes it.</span></div>
+          <div><b>💻 Code & Workbench</b><span>C++, C# code examples and live in-browser SQL sandboxes.</span></div>
         </div>
-        <div class="chapter-grid">
-          ${chapters.map((ch) => {
-            const count = ch.sections.filter((s) => done.has(s.id)).length;
-            return `
-            <a class="chapter-card" href="#/${ch.sections[0].id}">
-              <span class="chapter-num">${ch.id === "app" ? "Appendix" : "Chapter " + ch.number}</span>
-              <h3>${ch.title}</h3>
-              <p>${ch.blurb}</p>
-              <span class="chapter-meta">${ch.sections.length} topics · ${count} learned</span>
-              <div class="progress-line"><div style="width:${(100 * count) / ch.sections.length}%"></div></div>
-            </a>`;
-          }).join("")}
+
+        <div style="margin-top:40px;">
+          <h2 style="font-size:1.35rem;margin-bottom:16px;">📚 Books & Graphics APIs</h2>
+          <div class="chapter-grid">
+            ${chapters.map((ch) => {
+              const count = ch.sections.filter((s) => done.has(s.id)).length;
+              return `
+              <a class="chapter-card" href="#/${ch.sections[0].id}">
+                <span class="chapter-num">${ch.id === "app" ? "Appendix" : "Chapter " + ch.number}</span>
+                <h3>${ch.title}</h3>
+                <p>${ch.blurb}</p>
+                <span class="chapter-meta">${ch.sections.length} topics · ${count} learned</span>
+                <div class="progress-line"><div style="width:${(100 * count) / ch.sections.length}%"></div></div>
+              </a>`;
+            }).join("")}
+          </div>
+        </div>
+
+        <div style="margin-top:48px;">
+          <h2 style="font-size:1.35rem;margin-bottom:16px;">🧪 Interactive Workbenches & Future Domains</h2>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;">
+            <a class="chapter-card" href="#/sql/start" style="border-left:4px solid var(--accent);">
+              <span class="chapter-num" style="color:var(--accent);">Active Workbench</span>
+              <h3>SQL Study Bench</h3>
+              <p>Learn SQL from beginner to advanced with a live in-browser SQLite database (WASM). 70 topics across 3 tracks, query editor with syntax highlighting, and instant challenge checking.</p>
+              <span class="chapter-meta">70 topics · 3 tracks · In-browser SQLite</span>
+            </a>
+            <div class="chapter-card" style="opacity:0.65;border-style:dashed;">
+              <span class="chapter-num">Coming Soon</span>
+              <h3>💻 Programming Languages</h3>
+              <p>Interactive language workbenches and syntax sandboxes for C++, C#, Python, and systems programming.</p>
+              <span class="chapter-meta">Category ready for addition</span>
+            </div>
+            <div class="chapter-card" style="opacity:0.65;border-style:dashed;">
+              <span class="chapter-num">Coming Soon</span>
+              <h3>🌲 Data Structures & Algorithms</h3>
+              <p>Interactive visual animations and algorithmic playgrounds for trees, graphs, sorting, and dynamic programming.</p>
+              <span class="chapter-meta">Category ready for addition</span>
+            </div>
+          </div>
         </div>
       </section>`;
   }

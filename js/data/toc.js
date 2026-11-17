@@ -362,3 +362,33 @@ L3D.library = [
     ],
   },
 ];
+
+// Categories organize the learning platform into high-level domains.
+// In future, Programming Languages and DSA will plug in here as additional categories.
+L3D.categories = [
+  {
+    id: "books",
+    name: "Books",
+    icon: "📚",
+    type: "library",
+    items: L3D.library,
+  },
+  {
+    id: "workbenches",
+    name: "Workbenches",
+    icon: "🧪",
+    type: "workbench",
+    items: [
+      {
+        id: "sql-bench",
+        shortTitle: "SQL Study Bench",
+        title: "SQL Study Bench: Interactive Database Learning",
+        author: "SQL from Zero & SQL in Depth",
+        edition: "Interactive SQLite Sandbox",
+        type: "sql",
+        icon: "🗄️",
+      },
+    ],
+  },
+];
+
