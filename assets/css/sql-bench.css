@@ -65,7 +65,14 @@
   grid-template-columns: 0 minmax(0, 1fr);
 }
 .sql-workbench.wide .sql-lesson {
-  display: none;
+  /* Keep the first grid cell occupied. Using display:none makes the console
+     auto-place into this zero-width column, leaving the whole page blank. */
+  visibility: hidden;
+  pointer-events: none;
+  overflow: hidden;
+}
+.sql-workbench.wide .sql-console {
+  grid-column: 2;
 }
 
 /* Minimized console mode (full screen reading) */
@@ -900,4 +907,83 @@
     border-left: none;
     border-top: 1px solid var(--sw-line);
   }
+  /* Keep Focus mode functional after the tablet layout takes over. */
+  .sql-workbench.wide {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .sql-workbench.wide .sql-console {
+    grid-column: 1;
+    grid-row: 1;
+    border-top: 0;
+  }
+}
+
+/* A workbench should feel like one task at a time on a phone: lesson first,
+   then an editor with its own stable, scrollable space. */
+@media (max-width: 760px) {
+  .sql-workbench,
+  .sql-workbench.wide {
+    grid-template-rows: minmax(260px, 1fr) minmax(340px, 46vh);
+  }
+  .sql-workbench.wide {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  /* Both states are deliberate on touch screens: normal is a lesson/editor
+     split; Focus is a complete editor view with the same toolbar available
+     to return to the lesson. */
+  .sql-workbench.wide .sql-console {
+    min-height: 0;
+    height: 100%;
+  }
+  .sql-lesson,
+  .sql-console,
+  .sql-results {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sql-lesson-in {
+    padding: 20px 16px 48px;
+  }
+  .sql-c-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 8px;
+    align-items: flex-start;
+  }
+  .sql-c-left {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .sql-engine .lbl { display: none; }
+  .sql-c-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .sql-c-actions::-webkit-scrollbar { display: none; }
+  .sql-btn { min-height: 44px; padding: 8px 11px; }
+  .sql-kbd { display: none; }
+  .sql-editor { min-height: 170px; height: 42%; }
+  .sql-editor pre,
+  .sql-editor textarea { padding: 10px 12px; font-size: 16px; line-height: 1.55; }
+  .sql-results { padding: 10px 12px calc(28px + env(safe-area-inset-bottom)); }
+  .sql-floating-open-btn {
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 32px);
+  }
+  .sql-workbench.console-minimized { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+  .sql-workbench.console-minimized .sql-floating-open-btn { display: inline-flex; }
+  .sql-workbench .practice { padding: 12px; }
+  .sql-workbench .lvprog { width: 100%; margin-left: 0; }
+}
+
+@media (max-width: 420px) {
+  .sql-dbsel { max-width: 122px; }
+  .sql-c-title { font-size: .86rem; }
+  .sql-workbench .pager { gap: 8px; margin-top: 28px; }
+  .sql-workbench .pager a { min-width: 0; overflow-wrap: anywhere; }
 }

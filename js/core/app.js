@@ -107,6 +107,9 @@
   const search = $("#search");
   let route = { page: "home" };
   const openBooks = new Set(store.get("openBooks", [books[0] && books[0].id]));
+  // A route can open its parent automatically, but a learner must still be
+  // able to close that parent again. Keep an explicit close intent for this.
+  const closedBooks = new Set(store.get("closedBooks", []));
   const openChapters = new Set(store.get("open", ["ch01"]));
 
   // Category tabs: "books" | "workbenches"
@@ -153,6 +156,14 @@
         isCollapsed = shell.classList.toggle("sidebar-collapsed");
       }
       store.set("sidebarCollapsed", isCollapsed);
+      // Update the collapse button arrow direction
+      if (sidebarCollapseBtn) {
+        sidebarCollapseBtn.textContent = isCollapsed ? "▶" : "◀";
+        sidebarCollapseBtn.title = isCollapsed
+          ? "Expand sidebar (Ctrl+B)"
+          : "Collapse sidebar for full screen reading (Ctrl+B)";
+        sidebarCollapseBtn.setAttribute("aria-label", isCollapsed ? "Expand sidebar" : "Collapse sidebar");
+      }
     } else {
       document.body.classList.toggle("nav-open");
     }
@@ -161,10 +172,15 @@
   // Restore collapsed state on wide screens
   if (window.innerWidth > 860 && store.get("sidebarCollapsed", false)) {
     if (shell) shell.classList.add("sidebar-collapsed");
+    if (sidebarCollapseBtn) {
+      sidebarCollapseBtn.textContent = "▶";
+      sidebarCollapseBtn.title = "Expand sidebar (Ctrl+B)";
+      sidebarCollapseBtn.setAttribute("aria-label", "Expand sidebar");
+    }
   }
 
   if (navToggle) navToggle.addEventListener("click", () => toggleSidebar());
-  if (sidebarCollapseBtn) sidebarCollapseBtn.addEventListener("click", () => toggleSidebar(true));
+  if (sidebarCollapseBtn) sidebarCollapseBtn.addEventListener("click", () => toggleSidebar());
   $("#scrim").addEventListener("click", () => document.body.classList.remove("nav-open"));
 
   window.addEventListener("keydown", (e) => {
@@ -179,6 +195,7 @@
   function renderSidebar() {
     const q = (search && search.value ? search.value : "").trim().toLowerCase();
     const current = route.page === "topic" ? route.id : (route.page === "sql" ? route.id : null);
+    const bookIsOpen = (id, isActiveRoute) => q || (!closedBooks.has(id) && (openBooks.has(id) || isActiveRoute));
 
     // Compute progress counts for both categories
     const booksTotal = books.reduce((sum, b) => sum + b.chapters.reduce((s2, ch) => s2 + ch.sections.length, 0), 0);
@@ -190,11 +207,32 @@
     const sqlDoneCount = allSqlTopics.filter((t) => sqlDoneSet.has(t.id)).length;
     const sqlTotalCount = allSqlTopics.length || 70;
 
+    const cppTracks = L3D.codeBench ? L3D.codeBench.getTracks("cpp") : [];
+    const cppFlat = L3D.codeBench ? L3D.codeBench.getFlat("cpp") : [];
+    const cppDoneSet = L3D.codeBench ? L3D.codeBench.getDone("cpp") : new Set();
+    const cppDoneCount = cppFlat.filter((t) => cppDoneSet.has(t.id)).length;
+    const cppTotalCount = cppFlat.length;
+
+    const csTracks = L3D.codeBench ? L3D.codeBench.getTracks("cs") : [];
+    const csFlat = L3D.codeBench ? L3D.codeBench.getFlat("cs") : [];
+    const csDoneSet = L3D.codeBench ? L3D.codeBench.getDone("cs") : new Set();
+    const csDoneCount = csFlat.filter((t) => csDoneSet.has(t.id)).length;
+    const csTotalCount = csFlat.length;
+
+    const dsaGroups = L3D.dsaBench ? L3D.dsaBench.getGroups() : [];
+    const dsaExamples = L3D.dsaBench ? L3D.dsaBench.getExamples() : [];
+    const dsaDoneSet = L3D.dsaBench ? L3D.dsaBench.getDone() : new Set();
+    const dsaDoneCount = dsaExamples.filter((e) => dsaDoneSet.has(e.id)).length;
+    const dsaTotalCount = dsaExamples.length;
+
+    const wbTotalCount = sqlTotalCount + cppTotalCount + csTotalCount + dsaTotalCount;
+    const wbDoneCount = sqlDoneCount + cppDoneCount + csDoneCount + dsaDoneCount;
+
     // Update pill counters
     const elBooksCount = document.getElementById("catCountBooks");
     if (elBooksCount) elBooksCount.textContent = `${booksDone}/${booksTotal}`;
     const elWbCount = document.getElementById("catCountWb");
-    if (elWbCount) elWbCount.textContent = `${sqlDoneCount}/${sqlTotalCount}`;
+    if (elWbCount) elWbCount.textContent = `${wbDoneCount}/${wbTotalCount}`;
 
     // 1. Build Books HTML
     const matchingBooksHtml = books.map((book) => {
@@ -206,7 +244,7 @@
       })).filter((ch) => ch.list.length);
 
       if (!matchingChapters.length) return "";
-      const bookOpen = q || openBooks.has(book.id) || matchingChapters.some((ch) => ch.sections.some((s) => s.id === current));
+      const bookOpen = bookIsOpen(book.id, matchingChapters.some((ch) => ch.sections.some((s) => s.id === current)));
       const bDone = book.chapters.flatMap((ch) => ch.sections).filter((s) => done.has(s.id)).length;
       const bTotal = book.chapters.flatMap((ch) => ch.sections).length;
 
@@ -235,8 +273,13 @@
       </section>`;
     }).join("");
 
-    // 2. Build Workbenches HTML
+    // 2. Build Workbenches HTML (SQL, C++, C#, DSA)
     let matchingWorkbenchHtml = "";
+    const isSqlRoute = route.page === "sql";
+    const isCppRoute = route.page === "cpp";
+    const isCsRoute = route.page === "cs";
+    const isDsaRoute = route.page === "dsa";
+
     if (sqlData && sqlData.tracks) {
       const matchingTracks = sqlData.tracks.map((track) => {
         const matchingParts = track.parts.map((p) => ({
@@ -247,14 +290,14 @@
       }).filter((t) => t.matchingParts.length);
 
       if (matchingTracks.length) {
-        const isSqlOpen = q || openBooks.has("sql-bench") || allSqlTopics.some((t) => t.id === current);
-        matchingWorkbenchHtml = `<section class="nav-book${isSqlOpen ? " open" : ""}" data-book="sql-bench">
+        const isSqlOpen = bookIsOpen("sql-bench", isSqlRoute);
+        matchingWorkbenchHtml += `<section class="nav-book${isSqlOpen ? " open" : ""}" data-book="sql-bench">
           <button class="nav-book-head" type="button" aria-expanded="${!!isSqlOpen}">
-            <span class="nav-book-icon">▾</span><span class="nav-book-title">SQL Study Bench</span>
+            <span class="nav-book-icon">▾</span><span class="nav-book-title">🗄️ SQL Study Bench</span>
             <span class="nav-book-count">${sqlDoneCount}/${sqlTotalCount}</span>
           </button>
           <div class="nav-book-chapters">${matchingTracks.map((tr) => {
-            const trOpen = q || openChapters.has(tr.id) || tr.matchingParts.some((p) => p.list.some((t) => t.id === current));
+            const trOpen = q || openChapters.has(tr.id) || (isSqlRoute && tr.matchingParts.some((p) => p.list.some((t) => t.id === route.id)));
             const trTotal = tr.parts.flatMap((p) => p.topics).length;
             const trDone = tr.parts.flatMap((p) => p.topics).filter((t) => sqlDoneSet.has(t.id)).length;
             const badgeLetter = tr.id === "zero" ? "0" : tr.id === "depth" ? "D" : "W";
@@ -267,7 +310,7 @@
               <div class="nav-sections">${tr.matchingParts.map((p) => `
                 <div class="nav-part-header" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--muted);margin:8px 8px 3px;font-weight:700;">${p.name}</div>
                 ${p.list.map((t, idx) => `
-                  <a class="nav-sec${t.id === current ? " active" : ""}${sqlDoneSet.has(t.id) ? " done" : ""}" href="#/sql/${t.id}">
+                  <a class="nav-sec${isSqlRoute && t.id === route.id ? " active" : ""}${sqlDoneSet.has(t.id) ? " done" : ""}" href="#/sql/${t.id}">
                     <span class="nav-sec-num">${idx + 1}</span>
                     <span>${t.title}</span>
                   </a>
@@ -279,15 +322,87 @@
       }
     }
 
-    const upcomingHtml = !q ? `
-      <div style="margin: 18px 4px 10px; padding: 12px; border: 1px dashed var(--line); border-radius: 9px; background: var(--panel-2); opacity: 0.85;">
-        <div style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 6px;">Next Workbench Additions</div>
-        <div style="font-size: 12.5px; font-weight: 600; color: var(--ink); margin-bottom: 2px;">💻 Programming Languages</div>
-        <div style="font-size: 11px; color: var(--muted); margin-bottom: 8px;">Interactive sandboxes for C++, C#, Python</div>
-        <div style="font-size: 12.5px; font-weight: 600; color: var(--ink); margin-bottom: 2px;">🌲 Data Structures & Algo</div>
-        <div style="font-size: 11px; color: var(--muted);">Visual playground for trees, graphs, sorting</div>
-      </div>
-    ` : "";
+    function buildCodeBenchNav(benchKey, bookId, title, tracks, doneSet, doneCount, totalCount, isRoute) {
+      if (!tracks.length) return "";
+      const matchingTracks = tracks.map((track) => {
+        const matchingParts = track.parts.map((p) => ({
+          ...p,
+          list: p.topics.filter((t) => !q || `${t.id} ${t.title} ${p.name} ${track.name} ${t.plain || ""}`.toLowerCase().includes(q)),
+        })).filter((p) => p.list.length);
+        return { ...track, matchingParts };
+      }).filter((t) => t.matchingParts.length);
+      if (!matchingTracks.length) return "";
+
+      const isOpen = bookIsOpen(bookId, isRoute);
+      return `<section class="nav-book${isOpen ? " open" : ""}" data-book="${bookId}">
+        <button class="nav-book-head" type="button" aria-expanded="${!!isOpen}">
+          <span class="nav-book-icon">▾</span><span class="nav-book-title">${title}</span>
+          <span class="nav-book-count">${doneCount}/${totalCount}</span>
+        </button>
+        <div class="nav-book-chapters">${matchingTracks.map((tr) => {
+          const chKey = `${benchKey}:${tr.id}`;
+          const trOpen = q || openChapters.has(chKey) || (isRoute && tr.matchingParts.some((p) => p.list.some((t) => t.id === route.id)));
+          const trTotal = tr.parts.flatMap((p) => p.topics).length;
+          const trDone = tr.parts.flatMap((p) => p.topics).filter((t) => doneSet.has(t.id)).length;
+          const badgeLetter = tr.level ? tr.level[0].toUpperCase() : "T";
+          return `<div class="nav-chapter${trOpen ? " open" : ""}" data-ch="${chKey}">
+            <button class="nav-ch-head" type="button" aria-expanded="${!!trOpen}">
+              <span class="nav-ch-num">${badgeLetter}</span>
+              <span class="nav-ch-title">${tr.name}</span>
+              <span class="nav-ch-count${trDone === trTotal ? " full" : ""}">${trDone}/${trTotal}</span>
+            </button>
+            <div class="nav-sections">${tr.matchingParts.map((p) => `
+              <div class="nav-part-header" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--muted);margin:8px 8px 3px;font-weight:700;">${p.name}</div>
+              ${p.list.map((t, idx) => `
+                <a class="nav-sec${isRoute && t.id === route.id ? " active" : ""}${doneSet.has(t.id) ? " done" : ""}" href="#/${benchKey}/${t.id}">
+                  <span class="nav-sec-num">${idx + 1}</span>
+                  <span>${t.title}</span>
+                </a>
+              `).join("")}
+            `).join("")}</div>
+          </div>`;
+        }).join("")}</div>
+      </section>`;
+    }
+
+    matchingWorkbenchHtml += buildCodeBenchNav("cpp", "cpp-bench", "⚙️ C++ Study Bench", cppTracks, cppDoneSet, cppDoneCount, cppTotalCount, isCppRoute);
+    matchingWorkbenchHtml += buildCodeBenchNav("cs", "cs-bench", "🟪 C# Study Bench", csTracks, csDoneSet, csDoneCount, csTotalCount, isCsRoute);
+
+    if (dsaGroups.length) {
+      const matchingGroups = dsaGroups.map((g) => ({
+        ...g,
+        list: g.topics.filter((t) => !q || `${t.id} ${t.title} ${g.name} ${t.level || ""}`.toLowerCase().includes(q)),
+      })).filter((g) => g.list.length);
+
+      if (matchingGroups.length) {
+        const isDsaOpen = bookIsOpen("dsa-bench", isDsaRoute);
+        matchingWorkbenchHtml += `<section class="nav-book${isDsaOpen ? " open" : ""}" data-book="dsa-bench">
+          <button class="nav-book-head" type="button" aria-expanded="${!!isDsaOpen}">
+            <span class="nav-book-icon">▾</span><span class="nav-book-title">🌲 DSA Trace Lab</span>
+            <span class="nav-book-count">${dsaDoneCount}/${dsaTotalCount}</span>
+          </button>
+          <div class="nav-book-chapters">${matchingGroups.map((g, gi) => {
+            const chKey = `dsa:${g.name}`;
+            const gOpen = q || openChapters.has(chKey) || (isDsaRoute && g.list.some((t) => t.id === route.id));
+            const gTotal = g.topics.length;
+            const gDone = g.topics.filter((t) => dsaDoneSet.has(t.id)).length;
+            return `<div class="nav-chapter${gOpen ? " open" : ""}" data-ch="${chKey}">
+              <button class="nav-ch-head" type="button" aria-expanded="${!!gOpen}">
+                <span class="nav-ch-num">${gi + 1}</span>
+                <span class="nav-ch-title">${g.name}</span>
+                <span class="nav-ch-count${gDone === gTotal ? " full" : ""}">${gDone}/${gTotal}</span>
+              </button>
+              <div class="nav-sections">${g.list.map((t, idx) => `
+                <a class="nav-sec${isDsaRoute && t.id === route.id ? " active" : ""}${dsaDoneSet.has(t.id) ? " done" : ""}" href="#/dsa/${t.id}">
+                  <span class="nav-sec-num">${idx + 1}</span>
+                  <span>${t.title}</span>
+                </a>
+              `).join("")}</div>
+            </div>`;
+          }).join("")}</div>
+        </section>`;
+      }
+    }
 
     // 3. Render strictly by activeCategory (TABS SIDE BY SIDE, NOT STACKED!)
     if (activeCategory === "books") {
@@ -308,7 +423,7 @@
       }
     } else {
       if (matchingWorkbenchHtml) {
-        nav.innerHTML = matchingWorkbenchHtml + upcomingHtml;
+        nav.innerHTML = matchingWorkbenchHtml;
       } else if (q && matchingBooksHtml) {
         nav.innerHTML = `
           <div style="padding: 16px 10px; text-align: center;">
@@ -320,7 +435,7 @@
         const btn = document.getElementById("btnSwitchTab");
         if (btn) btn.onclick = () => setCategory("books");
       } else {
-        nav.innerHTML = `<p class="nav-empty">No workbenches match “${search.value}”.</p>` + upcomingHtml;
+        nav.innerHTML = `<p class="nav-empty">No workbenches match “${search.value}”.</p>`;
       }
     }
   }
@@ -328,9 +443,18 @@
   nav.addEventListener("click", (e) => {
     const bookHead = e.target.closest(".nav-book-head");
     if (bookHead) {
-      const id = bookHead.closest(".nav-book").dataset.book;
-      openBooks.has(id) ? openBooks.delete(id) : openBooks.add(id);
+      const book = bookHead.closest(".nav-book");
+      const id = book.dataset.book;
+      const isOpen = book.classList.contains("open");
+      if (isOpen) {
+        closedBooks.add(id);
+        openBooks.delete(id);
+      } else {
+        closedBooks.delete(id);
+        openBooks.add(id);
+      }
       store.set("openBooks", [...openBooks]);
+      store.set("closedBooks", [...closedBooks]);
       renderSidebar();
       return;
     }
@@ -359,6 +483,17 @@
       return { page: "sql", id: topicId };
     }
 
+    // Native C++, C#, and DSA workbenches
+    if (parts[0] === "cpp" || parts[0] === "cpp-bench") {
+      return { page: "cpp", id: parts[1] || "start" };
+    }
+    if (parts[0] === "cs" || parts[0] === "cs-bench") {
+      return { page: "cs", id: parts[1] || "start" };
+    }
+    if (parts[0] === "dsa" || parts[0] === "dsa-bench") {
+      return { page: "dsa", id: parts[1] || "binary-search" };
+    }
+
     if (!sectionById[parts[0]]) return { page: "home" };
     const tab = ["learn", "simple", "sim", "cpp", "csharp"].includes(parts[1]) ? parts[1] : "learn";
     return { page: "topic", id: parts[0], tab, sub: parts[2] };
@@ -377,7 +512,7 @@
   async function render() {
     const prev = route;
     route = parseRoute();
-    if (route.page === "sql") {
+    if (route.page === "sql" || route.page === "cpp" || route.page === "cs" || route.page === "dsa") {
       setCategory("workbenches");
     } else if (route.page === "topic") {
       setCategory("books");
@@ -402,6 +537,22 @@
       store.set("last", location.hash);
       if (L3D.sqlBench) {
         L3D.sqlBench.renderTopic(route.id, main);
+      }
+    } else if (route.page === "cpp" || route.page === "cs") {
+      stopSim();
+      main.classList.add("workbench-mode");
+      if (main.dataset) main.dataset.topic = route.id;
+      store.set("last", location.hash);
+      if (L3D.codeBench) {
+        L3D.codeBench.renderTopic(route.page, route.id, main);
+      }
+    } else if (route.page === "dsa") {
+      stopSim();
+      main.classList.add("workbench-mode");
+      if (main.dataset) main.dataset.topic = route.id;
+      store.set("last", location.hash);
+      if (L3D.dsaBench) {
+        L3D.dsaBench.renderExample(route.id, main);
       }
     } else {
       stopSim();
@@ -458,26 +609,32 @@
         </div>
 
         <div style="margin-top:48px;">
-          <h2 style="font-size:1.35rem;margin-bottom:16px;">🧪 Interactive Workbenches & Future Domains</h2>
+          <h2 style="font-size:1.35rem;margin-bottom:16px;">🧪 Interactive Workbenches</h2>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;">
             <a class="chapter-card" href="#/sql/start" style="border-left:4px solid var(--accent);">
               <span class="chapter-num" style="color:var(--accent);">Active Workbench</span>
-              <h3>SQL Study Bench</h3>
+              <h3>🗄️ SQL Study Bench</h3>
               <p>Learn SQL from beginner to advanced with a live in-browser SQLite database (WASM). 70 topics across 3 tracks, query editor with syntax highlighting, and instant challenge checking.</p>
               <span class="chapter-meta">70 topics · 3 tracks · In-browser SQLite</span>
             </a>
-            <div class="chapter-card" style="opacity:0.65;border-style:dashed;">
-              <span class="chapter-num">Coming Soon</span>
-              <h3>💻 Programming Languages</h3>
-              <p>Interactive language workbenches and syntax sandboxes for C++, C#, Python, and systems programming.</p>
-              <span class="chapter-meta">Category ready for addition</span>
-            </div>
-            <div class="chapter-card" style="opacity:0.65;border-style:dashed;">
-              <span class="chapter-num">Coming Soon</span>
-              <h3>🌲 Data Structures & Algorithms</h3>
-              <p>Interactive visual animations and algorithmic playgrounds for trees, graphs, sorting, and dynamic programming.</p>
-              <span class="chapter-meta">Category ready for addition</span>
-            </div>
+            <a class="chapter-card" href="#/cpp/start" style="border-left:4px solid #0b6b7d;">
+              <span class="chapter-num" style="color:#0b6b7d;">Active Workbench</span>
+              <h3>⚙️ C++ Study Bench</h3>
+              <p>Interactive C++ learning from basics to systems programming: memory, pointers, templates, allocators, and concurrency with live examples and exercises.</p>
+              <span class="chapter-meta">MSVC 19.44 · C++20</span>
+            </a>
+            <a class="chapter-card" href="#/cs/start" style="border-left:4px solid #4b3fd1;">
+              <span class="chapter-num" style="color:#4b3fd1;">Active Workbench</span>
+              <h3>🟪 C# Study Bench</h3>
+              <p>Interactive C# learning from fundamentals to async, LINQ, and .NET internals with hands-on code examples and challenges.</p>
+              <span class="chapter-meta">.NET 10 · C# 14</span>
+            </a>
+            <a class="chapter-card" href="#/dsa/binary-search" style="border-left:4px solid #1d5fd6;">
+              <span class="chapter-num" style="color:#1d5fd6;">Active Workbench</span>
+              <h3>🌲 DSA Trace Lab</h3>
+              <p>Step-by-step interactive code execution tracer and visual blueprint lab for arrays, trees, graphs, sorting, and algorithmic patterns.</p>
+              <span class="chapter-meta">Interactive Trace &amp; Visualization</span>
+            </a>
           </div>
         </div>
       </section>`;

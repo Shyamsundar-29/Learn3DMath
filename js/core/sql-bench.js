@@ -546,8 +546,7 @@ window.L3D = window.L3D || {};
                   <button class="sql-btn primary" id="sqlRunBtn" title="Run query (Ctrl+Enter)">▶ Run<span class="sql-kbd">Ctrl+↵</span></button>
                   <button class="sql-btn" id="sqlClearBtn" title="Clear SQL editor">Clear</button>
                   <button class="sql-btn" id="sqlResetBtn" title="Reset sample database to original state">Reset DB</button>
-                  <button class="sql-btn" id="sqlMinBtn" title="Minimize console for full reading space (Ctrl+J)">⊟ Minimize</button>
-                  <button class="sql-btn" id="sqlWideBtn" title="Toggle full-width console">⤢ Expand</button>
+                  <button class="sql-btn" id="sqlWideBtn" title="Focus on the editor and results" aria-pressed="false">⤢ Focus</button>
                 </div>
               </div>
               <div class="sql-schema" id="sqlSchema"><span>Tables:</span></div>
@@ -558,10 +557,6 @@ window.L3D = window.L3D || {};
               <div class="sql-resizer" id="sqlResizer" title="Drag to resize"></div>
               <div class="sql-results" id="sqlResults"></div>
             </section>
-            <button type="button" class="sql-floating-open-btn" id="sqlFloatingOpenBtn" title="Open SQL Console (Ctrl+J)">
-              <span>🧪 Open SQL Console</span>
-              <span class="sql-kbd">Ctrl+J</span>
-            </button>
           </div>
         `;
         this.wireConsoleEvents();
@@ -734,48 +729,31 @@ window.L3D = window.L3D || {};
           renderResults([{ msg: "The " + (names[active] || active) + " is back to its original tables and rows." }]);
         };
       }
-      const minBtn = document.getElementById("sqlMinBtn");
-      const floatingBtn = document.getElementById("sqlFloatingOpenBtn");
-
-      const toggleConsole = (forceOpen) => {
+      // Retire the old hidden-console preference. Focus is now a single,
+      // reversible editor/lesson control, so it can never leave a blank page.
+      store.set("consoleMinimized", false);
+      const showEditor = () => {
         const wb = document.getElementById("sqlWorkbench");
-        if (!wb) return;
-        if (forceOpen === true) {
-          wb.classList.remove("console-minimized");
-          store.set("consoleMinimized", false);
-        } else if (forceOpen === false) {
-          wb.classList.add("console-minimized");
-          store.set("consoleMinimized", true);
-        } else {
-          const isMin = wb.classList.toggle("console-minimized");
-          store.set("consoleMinimized", isMin);
+        if (wb) wb.classList.remove("console-minimized", "wide");
+        if (wideBtn) {
+          wideBtn.setAttribute("aria-pressed", "false");
+          wideBtn.textContent = "⤢ Focus editor";
+          wideBtn.title = "Focus on the editor and results";
         }
+        const consoleEl = document.getElementById("sqlConsole");
+        if (consoleEl && window.innerWidth <= 1180) consoleEl.scrollIntoView({ behavior: "smooth", block: "start" });
       };
-
-      if (minBtn) minBtn.onclick = () => toggleConsole(false);
-      if (floatingBtn) floatingBtn.onclick = () => toggleConsole(true);
-
-      if (store.get("consoleMinimized", false)) {
-        const wb = document.getElementById("sqlWorkbench");
-        if (wb) wb.classList.add("console-minimized");
-      }
-
-      window.addEventListener("keydown", (e) => {
-        if ((e.ctrlKey || e.metaKey) && (e.key === "j" || e.key === "J")) {
-          const wb = document.getElementById("sqlWorkbench");
-          if (wb && wb.isConnected) {
-            e.preventDefault();
-            toggleConsole();
-          }
-        }
-      });
 
       if (wideBtn) {
         wideBtn.onclick = () => {
           const wb = document.getElementById("sqlWorkbench");
           if (!wb) return;
+          wb.classList.remove("console-minimized");
+          store.set("consoleMinimized", false);
           const w = wb.classList.toggle("wide");
-          wideBtn.textContent = w ? "⤡ Show Lesson" : "⤢ Expand";
+          wideBtn.setAttribute("aria-pressed", String(w));
+          wideBtn.textContent = w ? "⤡ Show lesson" : "⤢ Focus editor";
+          wideBtn.title = w ? "Return to the lesson beside the editor" : "Focus on the editor and results";
         };
       }
       if (dbSelect) {
@@ -861,19 +839,15 @@ window.L3D = window.L3D || {};
           if (runBtn) {
             const code = CODE_CACHE[runBtn.dataset.run];
             if (code) {
-              toggleConsole(true);
+              showEditor();
               setEditor(code);
               runEditor();
-              if (window.innerWidth <= 1180) {
-                const con = document.getElementById("sqlConsole");
-                if (con) con.scrollIntoView({ behavior: "smooth", block: "start" });
-              }
             }
             return;
           }
           const ps = e.target.closest("[data-pstart]");
           if (ps) {
-            toggleConsole(true);
+            showEditor();
             const k = +ps.dataset.pstart;
             const data = getSqlData();
             const p = (data.practice[this.currentTopic.id] || [])[k];

@@ -1,0 +1,137 @@
+/* ==========================================================================
+   Code Study Bench (C++ & C#) - Supplemental Styles
+   Extends assets/css/sql-bench.css for C++ and C# lessons & output terminal.
+   ========================================================================== */
+
+.sql-workbench .ty { color: #0b6b7d; }
+.sql-workbench .p { color: #9a5b00; }
+:root[data-theme="dark"] .sql-workbench .ty { color: #4fd1c5; }
+:root[data-theme="dark"] .sql-workbench .p { color: #e6b45a; }
+
+.sql-lesson-in .out {
+  border-top: 1px solid var(--sw-line);
+  background: #10191f;
+  color: #d8e6ea;
+  font-family: var(--mono);
+  font-size: 0.84rem;
+}
+.sql-lesson-in .out .oh {
+  padding: 5px 12px;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #93a7b2;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sql-lesson-in .out .exitc {
+  color: #f4a35f;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sql-lesson-in .out pre {
+  margin: 0;
+  padding: 10px 14px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.sql-lesson-in .out.cerr .oh {
+  color: #ff8a80;
+}
+.sql-lesson-in .out .empty-out,
+.sql-results .empty-out {
+  color: #7c909c;
+  font-style: italic;
+}
+
+.sql-lesson-in .kind-tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--sw-sunk);
+  color: var(--sw-muted);
+  margin-left: 4px;
+  font-weight: 600;
+}
+
+.sql-lesson-in textarea.guess {
+  width: 100%;
+  min-height: 76px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--sw-line);
+  border-radius: 7px;
+  background: var(--sw-bg);
+  color: var(--sw-ink);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  resize: vertical;
+}
+.sql-lesson-in textarea.guess:focus {
+  outline: 2px solid var(--sw-accent);
+  outline-offset: -1px;
+}
+
+.cb-stdin-wrap {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--sw-line);
+  background: var(--sw-sunk);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cb-stdin-wrap label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sw-muted);
+}
+.cb-stdin-wrap textarea {
+  width: 100%;
+  min-height: 38px;
+  height: 44px;
+  resize: vertical;
+  padding: 6px 9px;
+  border: 1px solid var(--sw-line);
+  border-radius: 6px;
+  background: var(--sw-bg);
+  color: var(--sw-ink);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+
+.sql-results pre.term {
+  margin: 0;
+  padding: 12px 14px;
+  background: #10191f;
+  color: #d8e6ea;
+  font-family: var(--mono);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border-radius: 6px;
+}
+.sql-results pre.term.cerr {
+  color: #ff8a80;
+}
+.sql-results .msg.info {
+  background: var(--sw-sunk);
+  color: var(--sw-ink);
+  border-color: var(--sw-line);
+}
+.sql-results .acts,
+.sql-lesson-in .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
