@@ -314,7 +314,11 @@ window.L3D = window.L3D || {};
       let wb = document.getElementById("dsaWorkbench");
       if (!wb || !wb.isConnected) {
         containerEl.innerHTML = `
-          <div class="dsa-workbench" id="dsaWorkbench">
+          <div class="dsa-workbench mobile-code" id="dsaWorkbench">
+            <div class="dsa-mobile-tabs" role="tablist" aria-label="DSA Lab view">
+              <button type="button" class="on" id="dsaCodeViewBtn" role="tab" aria-selected="true">Code</button>
+              <button type="button" id="dsaVizViewBtn" role="tab" aria-selected="false">Visualization</button>
+            </div>
             <section class="left" aria-label="Code">
               <div class="concept" id="dsaConcept"></div>
               <div class="edhead">
@@ -433,6 +437,25 @@ window.L3D = window.L3D || {};
       const speedSel = document.getElementById("dsaSpeedSel");
       const scrub = document.getElementById("dsaScrub");
       const viz = document.getElementById("dsaViz");
+      const codeViewBtn = document.getElementById("dsaCodeViewBtn");
+      const vizViewBtn = document.getElementById("dsaVizViewBtn");
+      const setMobileView = (view) => {
+        const wb = document.getElementById("dsaWorkbench");
+        if (!wb) return;
+        const showViz = view === "visualization";
+        wb.classList.toggle("mobile-visualization", showViz);
+        wb.classList.toggle("mobile-code", !showViz);
+        if (codeViewBtn) {
+          codeViewBtn.classList.toggle("on", !showViz);
+          codeViewBtn.setAttribute("aria-selected", String(!showViz));
+        }
+        if (vizViewBtn) {
+          vizViewBtn.classList.toggle("on", showViz);
+          vizViewBtn.setAttribute("aria-selected", String(showViz));
+        }
+      };
+      if (codeViewBtn) codeViewBtn.onclick = () => setMobileView("code");
+      if (vizViewBtn) vizViewBtn.onclick = () => setMobileView("visualization");
 
       if (ta) {
         ta.addEventListener("scroll", () => {
@@ -481,7 +504,10 @@ window.L3D = window.L3D || {};
           if (example) this.renderExample(example.id, document.getElementById("main"));
         };
       }
-      if (runBtn) runBtn.onclick = visualize;
+      if (runBtn) runBtn.onclick = () => {
+        visualize();
+        if (window.innerWidth <= 760) setMobileView("visualization");
+      };
       if (barsBox) {
         barsBox.addEventListener("change", (e) => {
           if (example) store.set("bars:" + example.id, e.target.checked);

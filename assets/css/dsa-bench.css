@@ -54,6 +54,7 @@
   background: var(--bg);
   color: var(--ink);
 }
+.dsa-workbench .dsa-mobile-tabs { display: none; }
 
 :root[data-theme="dark"] .dsa-workbench {
   --ptr: #fb8c4f;
@@ -402,4 +403,94 @@
   .dsa-workbench .right {
     min-height: 70vh;
   }
+}
+
+/* Phone layout: one clear vertical learning flow. The playback controls use
+   a compact grid instead of wrapping unpredictably across several rows. */
+@media (max-width: 760px) {
+  .dsa-workbench {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 52px minmax(0, 1fr);
+    height: 100%;
+    overflow: hidden;
+  }
+  .dsa-workbench .dsa-mobile-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-row: 1;
+    padding: 6px 12px;
+    gap: 6px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .dsa-workbench .dsa-mobile-tabs button {
+    min-height: 38px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--sunk);
+    color: var(--muted);
+    font: 700 0.82rem var(--f-body);
+  }
+  .dsa-workbench .dsa-mobile-tabs button.on {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .dsa-workbench .left {
+    grid-row: 2;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .dsa-workbench .right {
+    grid-row: 2;
+    min-height: 0;
+  }
+  .dsa-workbench.mobile-code .right,
+  .dsa-workbench.mobile-visualization .left {
+    display: none;
+  }
+  .dsa-workbench .concept { padding: 16px; }
+  .dsa-workbench .concept h2 { font-size: 1.14rem; }
+  .dsa-workbench .edhead { padding: 8px 12px; gap: 6px; }
+  .dsa-workbench .edhead .grow { display: none; }
+  .dsa-workbench .edhead .btn { min-height: 42px; padding: 7px 10px; }
+  .dsa-workbench .kbd { display: none; }
+  .dsa-workbench .editor { height: 300px; min-height: 300px; grid-template-columns: 38px minmax(0, 1fr); }
+  .dsa-workbench .gutter pre { font-size: 11px; }
+  .dsa-workbench .codebox pre,
+  .dsa-workbench .codebox textarea { padding: 10px 11px; font-size: 16px; line-height: 21px; }
+  .dsa-workbench .io textarea { min-height: 48px; height: 52px; font-size: 16px; }
+  .dsa-workbench .console { margin: 0 14px 16px; max-height: 150px; }
+  .dsa-workbench .controls {
+    display: grid;
+    grid-template-columns: repeat(5, 42px);
+    gap: 7px;
+    padding: 10px 12px;
+    justify-content: space-between;
+  }
+  .dsa-workbench .ctl,
+  .dsa-workbench .ctl.play { width: 42px; height: 42px; }
+  .dsa-workbench .scrub { grid-column: 1 / -1; width: 100%; min-width: 0; margin: 3px 0 0; }
+  .dsa-workbench .stepno { grid-column: 1 / 3; align-self: center; }
+  .dsa-workbench .speed { grid-column: 3 / 5; justify-content: flex-end; }
+  .dsa-workbench .tog { grid-column: 5; justify-content: flex-end; }
+  .dsa-workbench .nowline { padding: 8px 12px; }
+  .dsa-workbench .vizscroll {
+    padding: 12px 12px calc(28px + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .dsa-workbench .geobox { padding: 9px; }
+  .dsa-workbench .help { margin: 0 14px 20px; }
+}
+
+@media (max-width: 360px) {
+  .dsa-workbench .controls { grid-template-columns: repeat(5, 38px); padding: 9px; }
+  .dsa-workbench .ctl,
+  .dsa-workbench .ctl.play { width: 38px; height: 42px; }
+  .dsa-workbench .stepno { font-size: 0.72rem; }
+  .dsa-workbench .speed,
+  .dsa-workbench .tog { font-size: 0.74rem; }
 }
